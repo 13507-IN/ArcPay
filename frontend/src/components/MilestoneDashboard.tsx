@@ -22,6 +22,7 @@ interface MilestoneDashboardProps {
   onOpenCreateModal: () => void;
   onOpenSubmitModal: (m: Milestone) => void;
   onOpenDetailsModal: (id: number) => void;
+  onInspectProfile?: (address: string) => void;
 }
 
 export function MilestoneDashboard({
@@ -31,6 +32,7 @@ export function MilestoneDashboard({
   onOpenCreateModal,
   onOpenSubmitModal,
   onOpenDetailsModal,
+  onInspectProfile,
 }: MilestoneDashboardProps) {
   const { address } = useAccount();
 
@@ -204,6 +206,7 @@ export function MilestoneDashboard({
               milestone={milestone}
               onOpenSubmitModal={onOpenSubmitModal}
               onOpenDetailsModal={onOpenDetailsModal}
+              onInspectProfile={onInspectProfile}
               onRefresh={onRefresh}
             />
           ))}

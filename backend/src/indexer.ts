@@ -11,9 +11,11 @@ import {
   updateDeliverable,
   updateStatus,
   recordEvent,
+  getMilestoneById,
   getSyncState,
   setSyncState,
 } from "./db.js";
+import { dispatchMilestoneWebhook } from "./services/webhookNotifier.js";
 
 const RPC_URL = process.env.ARC_TESTNET_RPC || "https://rpc.testnet.arc.io";
 const CONTRACT_ADDRESS = (process.env.ESCROW_CONTRACT_ADDRESS ||
@@ -223,6 +225,38 @@ async function syncEventLogs(): Promise<void> {
   }
 }
 
+async function notifyIndexedWebhook(
+  milestoneId: number,
+  event: "MilestoneCreated" | "WorkSubmitted" | "PaymentReleased" | "ClientRefunded",
+  timestamp: number,
+  extra: {
+    txHash: string;
+    status: string;
+    deliverableUrl?: string;
+    amount?: string;
+  }
+) {
+  // Skip stale historical replays on cold indexer sync so old events do not spam webhooks
+  if (Math.floor(Date.now() / 1000) - timestamp > 3600) {
+    return;
+  }
+  try {
+    const milestone = await getMilestoneById(milestoneId);
+    if (!milestone?.freelancer_webhook) return;
+    await dispatchMilestoneWebhook(milestone.freelancer_webhook, {
+      event,
+      milestoneId,
+      title: milestone.title,
+      status: extra.status,
+      amount: extra.amount ?? milestone.amount,
+      txHash: extra.txHash,
+      deliverableUrl: extra.deliverableUrl ?? milestone.deliverable_url,
+    });
+  } catch (err: any) {
+    console.warn(`[Webhook] Non-fatal dispatch error for Milestone #${milestoneId}:`, err?.message);
+  }
+}
+
 async function processLog(log: Log) {
   try {
     const block = await publicClient.getBlock({ blockNumber: log.blockNumber! });
@@ -262,6 +296,11 @@ async function processLog(log: Log) {
       });
 
       console.log(`[Indexer] Indexed Milestone #${milestoneId} Created by ${client}`);
+      void notifyIndexedWebhook(milestoneId, "MilestoneCreated", timestamp, {
+        txHash,
+        status: "Funded",
+        amount: amount.toString(),
+      });
     } else if (eventName === "WorkSubmitted") {
       const { id, freelancer, deliverableUrl } = args as any;
       const milestoneId = Number(id);
@@ -274,6 +313,11 @@ async function processLog(log: Log) {
       });
 
       console.log(`[Indexer] Indexed Work Submitted for Milestone #${milestoneId}`);
+      void notifyIndexedWebhook(milestoneId, "WorkSubmitted", timestamp, {
+        txHash,
+        status: "Submitted",
+        deliverableUrl,
+      });
     } else if (eventName === "PaymentReleased") {
       const { id, client, freelancer, amount } = args as any;
       const milestoneId = Number(id);
@@ -287,6 +331,11 @@ async function processLog(log: Log) {
       });
 
       console.log(`[Indexer] Indexed Payment Released for Milestone #${milestoneId}`);
+      void notifyIndexedWebhook(milestoneId, "PaymentReleased", timestamp, {
+        txHash,
+        status: "Released",
+        amount: amount.toString(),
+      });
     } else if (eventName === "ClientRefunded") {
       const { id, client, refundedBy, amount } = args as any;
       const milestoneId = Number(id);
@@ -300,6 +349,11 @@ async function processLog(log: Log) {
       });
 
       console.log(`[Indexer] Indexed Refund for Milestone #${milestoneId}`);
+      void notifyIndexedWebhook(milestoneId, "ClientRefunded", timestamp, {
+        txHash,
+        status: "Refunded",
+        amount: amount.toString(),
+      });
     }
   } catch (err: any) {
     console.warn(`[Indexer] Unable to process log ${log.transactionHash}:`, err?.message);

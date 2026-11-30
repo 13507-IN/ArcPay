@@ -2,26 +2,40 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useAccount, usePublicClient } from "wagmi";
-import { ShieldCheck, Briefcase, WifiOff, Swords } from "lucide-react";
+import { ShieldCheck, Briefcase, WifiOff, Swords, Award, User } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { OverviewMetrics } from "@/components/OverviewMetrics";
 import { MilestoneDashboard } from "@/components/MilestoneDashboard";
 import { GigBoard } from "@/components/GigBoard";
+import { DojoTelemetryView } from "@/components/DojoTelemetryView";
+import { DojoProfileModal } from "@/components/DojoProfileModal";
 import { CreateMilestoneModal } from "@/components/CreateMilestoneModal";
 import { SubmitWorkModal } from "@/components/SubmitWorkModal";
 import { MilestoneDetailsModal } from "@/components/MilestoneDetailsModal";
 import { AnimeShadowBackground } from "@/components/landing/AnimeShadowBackground";
-import { fetchMilestones, fetchGigs } from "@/lib/api";
+import {
+  fetchMilestones,
+  fetchGigs,
+  fetchPlatformAnalytics,
+  fetchLeaderboard,
+} from "@/lib/api";
 import { computeStatsFromMilestones } from "@/lib/utils";
 import { dojoSfx } from "@/lib/dojoSfx";
-import { Milestone, MilestoneStats, Gig, EscrowPrefill } from "@/types";
+import {
+  Milestone,
+  MilestoneStats,
+  Gig,
+  EscrowPrefill,
+  PlatformAnalytics,
+  LeaderboardEntry,
+} from "@/types";
 import { ESCROW_CONTRACT_ADDRESS, ARC_MILESTONE_ESCROW_ABI } from "@/config/contracts";
 
 export default function DashboardPage() {
   const { address } = useAccount();
   const publicClient = usePublicClient();
 
-  const [activeTab, setActiveTab] = useState<"escrows" | "gigs">("escrows");
+  const [activeTab, setActiveTab] = useState<"escrows" | "gigs" | "ranks">("escrows");
 
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [stats, setStats] = useState<MilestoneStats | null>(null);
@@ -32,16 +46,25 @@ export default function DashboardPage() {
   const [isGigsLoading, setIsGigsLoading] = useState(true);
   const [gigsError, setGigsError] = useState<string | null>(null);
 
+  const [analytics, setAnalytics] = useState<PlatformAnalytics | null>(null);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
+  const [isTelemetryLoading, setIsTelemetryLoading] = useState(false);
+  const [telemetryError, setTelemetryError] = useState<string | null>(null);
+
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [escrowPrefill, setEscrowPrefill] = useState<EscrowPrefill | null>(null);
   const [submitMilestone, setSubmitMilestone] = useState<Milestone | null>(null);
   const [selectedDetailsId, setSelectedDetailsId] = useState<number | null>(null);
+  const [inspectedProfileAddress, setInspectedProfileAddress] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
-      if (params.get("tab") === "gigs") {
+      const tab = params.get("tab");
+      if (tab === "gigs") {
         setActiveTab("gigs");
+      } else if (tab === "ranks") {
+        setActiveTab("ranks");
       }
     }
   }, []);
@@ -132,16 +155,36 @@ export default function DashboardPage() {
     }
   }, []);
 
+  const loadTelemetryData = useCallback(async (showSpinner = false) => {
+    try {
+      if (showSpinner) setIsTelemetryLoading(true);
+      setTelemetryError(null);
+      const [statsRes, boardRes] = await Promise.all([
+        fetchPlatformAnalytics(),
+        fetchLeaderboard(25),
+      ]);
+      setAnalytics(statsRes);
+      setLeaderboard(boardRes);
+    } catch {
+      setTelemetryError(
+        "Live telemetry and Dojo rankings require a connected ArcPay backend API."
+      );
+    } finally {
+      setIsTelemetryLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadMilestonesData(true);
     loadGigsData(true);
+    loadTelemetryData(true);
     const interval = setInterval(() => {
       if (typeof document !== "undefined" && document.hidden) return;
       loadMilestonesData(false);
       loadGigsData(false);
     }, 10000);
     return () => clearInterval(interval);
-  }, [loadMilestonesData, loadGigsData]);
+  }, [loadMilestonesData, loadGigsData, loadTelemetryData]);
 
   const openGigsCount = gigs.filter((g) => g.status === "Open").length;
 
@@ -158,11 +201,15 @@ export default function DashboardPage() {
         <Navbar />
 
         <main className="mx-auto w-full max-w-[1480px] flex-1 space-y-8 px-6 py-8 sm:px-10 lg:px-16 xl:px-20">
-          <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <section className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <div className="flex flex-wrap items-center gap-2.5">
                 <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-wide text-[#F4F1EA] uppercase">
-                  {activeTab === "escrows" ? "Escrow Dojo" : "Bounty Board"}
+                  {activeTab === "escrows"
+                    ? "Escrow Dojo"
+                    : activeTab === "gigs"
+                    ? "Bounty Board"
+                    : "Dojo Ranks & Telemetry"}
                 </h1>
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#111114] border border-[#C8925A]/35 px-3 py-1 text-xs font-bold uppercase tracking-wider text-[#C8925A]">
                   <Swords className="h-3.5 w-3.5" />
@@ -172,50 +219,83 @@ export default function DashboardPage() {
               <p className="mt-1.5 text-sm font-medium text-[#8F8E94]">
                 {activeTab === "escrows"
                   ? "Circle Arc Testnet · Native 18-decimal USDC · Sub-second Malachite finality"
-                  : "Patrons post open quests · Ronin submit proposals · 1-click USDC escrow funding"}
+                  : activeTab === "gigs"
+                  ? "Patrons post open quests · Ronin submit proposals · 1-click USDC escrow funding"
+                  : "Live platform metrics, unique warrior telemetry & AI-verified Honor Ranks"}
               </p>
             </div>
 
-            {/* Workspace Switcher */}
-            <div className="inline-flex self-start sm:self-auto items-center rounded-full border border-[#27272F] bg-[#111114] p-1">
-              <button
-                onClick={() => {
-                  dojoSfx.playSlash();
-                  setActiveTab("escrows");
-                }}
-                className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs sm:text-sm font-bold uppercase tracking-wider transition-colors ${
-                  activeTab === "escrows"
-                    ? "bg-[#C8925A] text-[#09090B]"
-                    : "text-[#8F8E94] hover:text-[#F4F1EA]"
-                }`}
-              >
-                <ShieldCheck className="h-4 w-4" />
-                <span>Escrows ({milestones.length})</span>
-              </button>
+            {/* Workspace Switcher & My Profile */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              {address && (
+                <button
+                  onClick={() => {
+                    dojoSfx.playSlash();
+                    setInspectedProfileAddress(address);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#C8925A]/45 bg-[#111114] px-4 py-2 text-xs font-bold uppercase tracking-wider text-[#C8925A] hover:bg-[#C8925A]/15 transition-colors"
+                >
+                  <User className="h-3.5 w-3.5" />
+                  <span>My Dojo Profile</span>
+                </button>
+              )}
 
-              <button
-                onClick={() => {
-                  dojoSfx.playSlash();
-                  setActiveTab("gigs");
-                }}
-                className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs sm:text-sm font-bold uppercase tracking-wider transition-colors ${
-                  activeTab === "gigs"
-                    ? "bg-[#C8925A] text-[#09090B]"
-                    : "text-[#8F8E94] hover:text-[#F4F1EA]"
-                }`}
-              >
-                <Briefcase className="h-4 w-4" />
-                <span>Bounty Board</span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                    activeTab === "gigs"
-                      ? "bg-[#09090B]/20 text-[#09090B]"
-                      : "bg-[#1C1C22] text-[#C8925A] border border-[#27272F]"
+              <div className="inline-flex items-center overflow-x-auto max-w-full rounded-full border border-[#27272F] bg-[#111114] p-1">
+                <button
+                  onClick={() => {
+                    dojoSfx.playSlash();
+                    setActiveTab("escrows");
+                  }}
+                  className={`flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-xs sm:text-sm font-bold uppercase tracking-wider transition-colors ${
+                    activeTab === "escrows"
+                      ? "bg-[#C8925A] text-[#09090B]"
+                      : "text-[#8F8E94] hover:text-[#F4F1EA]"
                   }`}
                 >
-                  {openGigsCount}
-                </span>
-              </button>
+                  <ShieldCheck className="h-4 w-4" />
+                  <span>Escrows ({milestones.length})</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    dojoSfx.playSlash();
+                    setActiveTab("gigs");
+                  }}
+                  className={`flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-xs sm:text-sm font-bold uppercase tracking-wider transition-colors ${
+                    activeTab === "gigs"
+                      ? "bg-[#C8925A] text-[#09090B]"
+                      : "text-[#8F8E94] hover:text-[#F4F1EA]"
+                  }`}
+                >
+                  <Briefcase className="h-4 w-4" />
+                  <span>Bounty Board</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      activeTab === "gigs"
+                        ? "bg-[#09090B]/20 text-[#09090B]"
+                        : "bg-[#1C1C22] text-[#C8925A] border border-[#27272F]"
+                    }`}
+                  >
+                    {openGigsCount}
+                  </span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    dojoSfx.playSlash();
+                    setActiveTab("ranks");
+                    void loadTelemetryData(false);
+                  }}
+                  className={`flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-xs sm:text-sm font-bold uppercase tracking-wider transition-colors ${
+                    activeTab === "ranks"
+                      ? "bg-[#C8925A] text-[#09090B]"
+                      : "text-[#8F8E94] hover:text-[#F4F1EA]"
+                  }`}
+                >
+                  <Award className="h-4 w-4" />
+                  <span>Ranks</span>
+                </button>
+              </div>
             </div>
           </section>
 
@@ -224,7 +304,7 @@ export default function DashboardPage() {
               <div className="flex items-center gap-2">
                 <WifiOff className="h-4 w-4 text-[#C8925A] shrink-0" />
                 <span>
-                  <strong className="text-[#C8925A]">Direct On-Chain Mode:</strong> Backend API unreachable. Escrow lock, submit, and instant USDC payouts still work on Circle Arc; connect <code className="font-mono text-[#F4F1EA]">NEXT_PUBLIC_API_URL</code> for Open Bounties, Briefs &amp; AI Audits.
+                  <strong className="text-[#C8925A]">Direct On-Chain Mode:</strong> Backend API unreachable. Escrow lock, submit, and instant USDC payouts still work on Circle Arc; connect <code className="font-mono text-[#F4F1EA]">NEXT_PUBLIC_API_URL</code> for Open Bounties, Profiles, Scroll Thread &amp; AI Audits.
                 </span>
               </div>
             </div>
@@ -256,10 +336,11 @@ export default function DashboardPage() {
                   }}
                   onOpenSubmitModal={(m) => setSubmitMilestone(m)}
                   onOpenDetailsModal={(id) => setSelectedDetailsId(id)}
+                  onInspectProfile={(walletAddr) => setInspectedProfileAddress(walletAddr)}
                 />
               </section>
             </>
-          ) : (
+          ) : activeTab === "gigs" ? (
             <section>
               <GigBoard
                 gigs={gigs}
@@ -268,6 +349,18 @@ export default function DashboardPage() {
                 onRefresh={() => loadGigsData(true)}
                 onGigsChanged={setGigs}
                 onFundEscrow={handleOpenFundFromGig}
+                onInspectProfile={(walletAddr) => setInspectedProfileAddress(walletAddr)}
+              />
+            </section>
+          ) : (
+            <section>
+              <DojoTelemetryView
+                analytics={analytics}
+                leaderboard={leaderboard}
+                isLoading={isTelemetryLoading}
+                errorMsg={telemetryError}
+                onRefresh={() => loadTelemetryData(true)}
+                onInspectProfile={(walletAddr) => setInspectedProfileAddress(walletAddr)}
               />
             </section>
           )}
@@ -330,6 +423,7 @@ export default function DashboardPage() {
         onSuccess={() => {
           loadMilestonesData(false);
           loadGigsData(false);
+          loadTelemetryData(false);
         }}
       />
 
@@ -347,6 +441,18 @@ export default function DashboardPage() {
         isOpen={selectedDetailsId !== null}
         onClose={() => setSelectedDetailsId(null)}
         onAuditUpdated={() => loadMilestonesData(false)}
+        onInspectProfile={(walletAddr) => setInspectedProfileAddress(walletAddr)}
+      />
+
+      <DojoProfileModal
+        targetAddress={inspectedProfileAddress}
+        isOpen={inspectedProfileAddress !== null}
+        onClose={() => setInspectedProfileAddress(null)}
+        onOpenMilestone={(id) => {
+          setActiveTab("escrows");
+          setSelectedDetailsId(id);
+        }}
+        onProfileSaved={() => loadTelemetryData(false)}
       />
     </div>
   );

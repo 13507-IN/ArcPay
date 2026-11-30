@@ -38,6 +38,7 @@ interface MilestoneCardProps {
   milestone: Milestone;
   onOpenSubmitModal: (milestone: Milestone) => void;
   onOpenDetailsModal: (id: number) => void;
+  onInspectProfile?: (address: string) => void;
   onRefresh: () => void;
 }
 
@@ -45,6 +46,7 @@ export function MilestoneCard({
   milestone,
   onOpenSubmitModal,
   onOpenDetailsModal,
+  onInspectProfile,
   onRefresh,
 }: MilestoneCardProps) {
   const { address } = useAccount();
@@ -219,19 +221,41 @@ export function MilestoneCard({
             Patron (Client)
           </span>
           <div className="flex items-center gap-1.5">
+            {onInspectProfile ? (
+              <button
+                type="button"
+                onClick={() => {
+                  dojoSfx.playSlash();
+                  onInspectProfile(milestone.client);
+                }}
+                title="View Patron Dojo Reputation"
+                className="font-mono font-semibold text-[#F4F1EA] hover:text-[#C8925A] flex items-center gap-1 transition-colors"
+              >
+                {shortenAddress(milestone.client, 4)}
+                {isClient && (
+                  <span className="rounded-full bg-[#C8925A]/15 border border-[#C8925A]/40 px-2 py-0.2 text-[10px] text-[#C8925A] font-sans font-bold uppercase">
+                    You
+                  </span>
+                )}
+              </button>
+            ) : (
+              <span className="font-mono font-semibold text-[#F4F1EA] flex items-center gap-1">
+                {shortenAddress(milestone.client, 4)}
+                {isClient && (
+                  <span className="rounded-full bg-[#C8925A]/15 border border-[#C8925A]/40 px-2 py-0.2 text-[10px] text-[#C8925A] font-sans font-bold uppercase">
+                    You
+                  </span>
+                )}
+              </span>
+            )}
             <a
               href={getExplorerAddressUrl(milestone.client)}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-mono font-semibold text-[#F4F1EA] hover:text-[#C8925A] flex items-center gap-1 transition-colors"
+              title="Open Patron in Arc Explorer"
+              className="rounded p-1 text-[#8F8E94] hover:text-[#C8925A] transition-colors"
             >
-              {shortenAddress(milestone.client, 4)}
-              {isClient && (
-                <span className="rounded-full bg-[#C8925A]/15 border border-[#C8925A]/40 px-2 py-0.2 text-[10px] text-[#C8925A] font-sans font-bold uppercase">
-                  You
-                </span>
-              )}
-              <ExternalLink className="h-3 w-3 opacity-50" />
+              <ExternalLink className="h-3 w-3 opacity-60" />
             </a>
             <button
               type="button"
@@ -254,19 +278,41 @@ export function MilestoneCard({
             Ronin (Freelancer)
           </span>
           <div className="flex items-center gap-1.5">
+            {onInspectProfile ? (
+              <button
+                type="button"
+                onClick={() => {
+                  dojoSfx.playSlash();
+                  onInspectProfile(milestone.freelancer);
+                }}
+                title="View Ronin Dojo Reputation"
+                className="font-mono font-semibold text-[#F4F1EA] hover:text-[#C8925A] flex items-center gap-1 transition-colors"
+              >
+                {shortenAddress(milestone.freelancer, 4)}
+                {isFreelancer && (
+                  <span className="rounded-full bg-[#C8925A]/15 border border-[#C8925A]/40 px-2 py-0.2 text-[10px] text-[#C8925A] font-sans font-bold uppercase">
+                    You
+                  </span>
+                )}
+              </button>
+            ) : (
+              <span className="font-mono font-semibold text-[#F4F1EA] flex items-center gap-1">
+                {shortenAddress(milestone.freelancer, 4)}
+                {isFreelancer && (
+                  <span className="rounded-full bg-[#C8925A]/15 border border-[#C8925A]/40 px-2 py-0.2 text-[10px] text-[#C8925A] font-sans font-bold uppercase">
+                    You
+                  </span>
+                )}
+              </span>
+            )}
             <a
               href={getExplorerAddressUrl(milestone.freelancer)}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-mono font-semibold text-[#F4F1EA] hover:text-[#C8925A] flex items-center gap-1 transition-colors"
+              title="Open Ronin in Arc Explorer"
+              className="rounded p-1 text-[#8F8E94] hover:text-[#C8925A] transition-colors"
             >
-              {shortenAddress(milestone.freelancer, 4)}
-              {isFreelancer && (
-                <span className="rounded-full bg-[#C8925A]/15 border border-[#C8925A]/40 px-2 py-0.2 text-[10px] text-[#C8925A] font-sans font-bold uppercase">
-                  You
-                </span>
-              )}
-              <ExternalLink className="h-3 w-3 opacity-50" />
+              <ExternalLink className="h-3 w-3 opacity-60" />
             </a>
             <button
               type="button"

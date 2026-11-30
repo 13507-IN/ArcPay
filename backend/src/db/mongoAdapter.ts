@@ -1,7 +1,10 @@
 import { MongoClient, Db, MongoClientOptions } from "mongodb";
+import { formatUnits } from "viem";
 import {
   MilestoneRecord,
   MilestoneEventRecord,
+  MilestoneMessageKind,
+  MilestoneMessageRecord,
   MilestoneMetadataInput,
   MilestoneStats,
   MilestoneStatus,
@@ -11,9 +14,14 @@ import {
   GigCategory,
   GigApplicationRecord,
   EnrichedGig,
+  DojoProfileInput,
+  DojoProfileRecord,
+  EnrichedWalletProfile,
+  LeaderboardEntry,
 } from "../types.js";
 import { DatabaseAdapter, EnrichedMilestone } from "./types.js";
 import { calculateMilestoneStats } from "./stats.js";
+import { computeWalletReputation } from "./reputation.js";
 
 export class MongoAdapter implements DatabaseAdapter {
   private client: MongoClient | null = null;
@@ -105,6 +113,13 @@ export class MongoAdapter implements DatabaseAdapter {
     await gigApplications.createIndex({ id: 1 }, { unique: true });
     await gigApplications.createIndex({ gig_id: 1 });
     await gigApplications.createIndex({ gig_id: 1, freelancer: 1 }, { unique: true });
+
+    const milestoneMessages = this.db.collection("milestone_messages");
+    await milestoneMessages.createIndex({ id: 1 }, { unique: true });
+    await milestoneMessages.createIndex({ milestone_id: 1 });
+
+    const profiles = this.db.collection("profiles");
+    await profiles.createIndex({ address: 1 }, { unique: true });
   }
 
   public async closeDb(): Promise<void> {
@@ -264,10 +279,17 @@ export class MongoAdapter implements DatabaseAdapter {
     if (!milestone) return null;
 
     const events = db.collection("events");
-    const rawEvents = await events
-      .find({ milestone_id: id }, { projection: { _id: 0 } })
-      .sort({ block_number: 1, id: 1 })
-      .toArray();
+    const messagesCol = db.collection<MilestoneMessageRecord>("milestone_messages");
+    const [rawEvents, rawMessages] = await Promise.all([
+      events
+        .find({ milestone_id: id }, { projection: { _id: 0 } })
+        .sort({ block_number: 1, id: 1 })
+        .toArray(),
+      messagesCol
+        .find({ milestone_id: id }, { projection: { _id: 0 } })
+        .sort({ created_at: 1, id: 1 })
+        .toArray(),
+    ]);
 
     return {
       ...(milestone as MilestoneRecord),
@@ -281,6 +303,7 @@ export class MongoAdapter implements DatabaseAdapter {
         payload:
           typeof e.payload === "string" ? JSON.parse(e.payload) : e.payload,
       })),
+      messages: rawMessages as unknown as MilestoneMessageRecord[],
     };
   }
 
@@ -688,5 +711,192 @@ export class MongoAdapter implements DatabaseAdapter {
       auditsFailed,
       generatedAt: new Date().toISOString(),
     };
+  }
+
+  public async addMilestoneMessage(input: {
+    milestone_id: number;
+    sender: string;
+    sender_role: "client" | "freelancer";
+    kind: MilestoneMessageKind;
+    body: string;
+  }): Promise<MilestoneMessageRecord> {
+    const db = this.getRawDb();
+    const col = db.collection<MilestoneMessageRecord>("milestone_messages");
+    const last = await col
+      .find({}, { projection: { id: 1 } })
+      .sort({ id: -1 })
+      .limit(1)
+      .next();
+    const nextId = last && typeof last.id === "number" ? last.id + 1 : 1;
+    const now = Math.floor(Date.now() / 1000);
+
+    const record: MilestoneMessageRecord = {
+      id: nextId,
+      milestone_id: input.milestone_id,
+      sender: input.sender.toLowerCase(),
+      sender_role: input.sender_role,
+      kind: input.kind,
+      body: input.body.trim(),
+      created_at: now,
+    };
+
+    await col.insertOne({ ...record });
+    return record;
+  }
+
+  public async upsertWalletProfile(
+    rawAddress: string,
+    input: DojoProfileInput
+  ): Promise<DojoProfileRecord> {
+    const db = this.getRawDb();
+    const col = db.collection<DojoProfileRecord>("profiles");
+    const address = rawAddress.toLowerCase();
+    const existing = await col.findOne({ address }, { projection: { _id: 0 } });
+    const now = Math.floor(Date.now() / 1000);
+
+    const cleanSkills = Array.isArray(input.skills)
+      ? Array.from(
+          new Set(
+            input.skills
+              .map((s) => s.trim().slice(0, 32))
+              .filter(Boolean)
+          )
+        ).slice(0, 10)
+      : existing?.skills || [];
+
+    const record: DojoProfileRecord = {
+      address,
+      display_name:
+        input.displayName !== undefined
+          ? input.displayName.trim() || null
+          : existing?.display_name ?? null,
+      bio:
+        input.bio !== undefined
+          ? input.bio.trim() || null
+          : existing?.bio ?? null,
+      github_handle:
+        input.githubHandle !== undefined
+          ? input.githubHandle.trim().replace(/^@/, "") || null
+          : existing?.github_handle ?? null,
+      website_url:
+        input.websiteUrl !== undefined
+          ? input.websiteUrl.trim() || null
+          : existing?.website_url ?? null,
+      skills: cleanSkills,
+      preferred_role:
+        input.preferredRole || existing?.preferred_role || "both",
+      created_at: existing?.created_at || now,
+      updated_at: now,
+    };
+
+    await col.updateOne({ address }, { $set: record }, { upsert: true });
+    return record;
+  }
+
+  public async getWalletProfile(
+    rawAddress: string
+  ): Promise<EnrichedWalletProfile> {
+    const db = this.getRawDb();
+    const address = rawAddress.toLowerCase();
+
+    const [profileDoc, milestones, gigs, apps] = await Promise.all([
+      db
+        .collection<DojoProfileRecord>("profiles")
+        .findOne({ address }, { projection: { _id: 0 } }),
+      db
+        .collection<MilestoneRecord>("milestones")
+        .find({ $or: [{ client: address }, { freelancer: address }] }, { projection: { _id: 0 } })
+        .sort({ id: -1 })
+        .toArray(),
+      db
+        .collection<GigRecord>("gigs")
+        .find({ client: address }, { projection: { _id: 0 } })
+        .toArray(),
+      db
+        .collection<GigApplicationRecord>("gig_applications")
+        .find({ freelancer: address }, { projection: { _id: 0 } })
+        .toArray(),
+    ]);
+
+    const reputation = computeWalletReputation(
+      address,
+      milestones as unknown as MilestoneRecord[],
+      gigs as unknown as GigRecord[],
+      apps as unknown as GigApplicationRecord[]
+    );
+
+    return {
+      address,
+      profile: (profileDoc as unknown as DojoProfileRecord | null) || null,
+      reputation,
+      recentMilestones: (milestones as unknown as MilestoneRecord[]).slice(0, 6),
+    };
+  }
+
+  public async getLeaderboard(limit = 20): Promise<LeaderboardEntry[]> {
+    const db = this.getRawDb();
+    const [milestones, gigs, apps, profiles] = await Promise.all([
+      db.collection<MilestoneRecord>("milestones").find({}, { projection: { _id: 0 } }).toArray(),
+      db.collection<GigRecord>("gigs").find({}, { projection: { _id: 0 } }).toArray(),
+      db.collection<GigApplicationRecord>("gig_applications").find({}, { projection: { _id: 0 } }).toArray(),
+      db.collection<DojoProfileRecord>("profiles").find({}, { projection: { _id: 0 } }).toArray(),
+    ]);
+
+    const profileMap = new Map<string, DojoProfileRecord>();
+    const wallets = new Set<string>();
+
+    for (const p of profiles as unknown as DojoProfileRecord[]) {
+      const addr = p.address.toLowerCase();
+      profileMap.set(addr, p);
+      wallets.add(addr);
+    }
+    for (const m of milestones as unknown as MilestoneRecord[]) {
+      if (m.client) wallets.add(m.client.toLowerCase());
+      if (m.freelancer) wallets.add(m.freelancer.toLowerCase());
+    }
+    for (const g of gigs as unknown as GigRecord[]) {
+      if (g.client) wallets.add(g.client.toLowerCase());
+    }
+    for (const a of apps as unknown as GigApplicationRecord[]) {
+      if (a.freelancer) wallets.add(a.freelancer.toLowerCase());
+    }
+
+    const entries: LeaderboardEntry[] = [];
+    for (const addr of wallets) {
+      const rep = computeWalletReputation(
+        addr,
+        milestones as unknown as MilestoneRecord[],
+        gigs as unknown as GigRecord[],
+        apps as unknown as GigApplicationRecord[]
+      );
+      const prof = profileMap.get(addr);
+      const totalVolumeWei = (milestones as unknown as MilestoneRecord[])
+        .filter(
+          (m) =>
+            m.status === "Released" &&
+            (m.client.toLowerCase() === addr || m.freelancer.toLowerCase() === addr)
+        )
+        .reduce((acc, m) => acc + BigInt(m.amount || "0"), 0n);
+
+      entries.push({
+        address: addr,
+        display_name: prof?.display_name ?? null,
+        github_handle: prof?.github_handle ?? null,
+        preferred_role: prof?.preferred_role ?? "both",
+        skills: prof?.skills ?? [],
+        honorTier: rep.honorTier,
+        honorScore: rep.honorScore,
+        completedMilestones: rep.patronCompleted + rep.roninCompleted,
+        totalVolumeUSDC: formatUnits(totalVolumeWei, 18),
+        averageAiScore: rep.averageAiScore,
+      });
+    }
+
+    entries.sort((a, b) => {
+      if (b.honorScore !== a.honorScore) return b.honorScore - a.honorScore;
+      return b.completedMilestones - a.completedMilestones;
+    });
+
+    return entries.slice(0, Math.max(1, Math.min(limit, 50)));
   }
 }

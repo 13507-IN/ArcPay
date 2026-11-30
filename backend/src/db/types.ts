@@ -1,6 +1,8 @@
 import {
   MilestoneRecord,
   MilestoneEventRecord,
+  MilestoneMessageKind,
+  MilestoneMessageRecord,
   MilestoneMetadataInput,
   MilestoneStats,
   MilestoneStatus,
@@ -10,12 +12,17 @@ import {
   GigCategory,
   GigApplicationRecord,
   EnrichedGig,
+  DojoProfileInput,
+  DojoProfileRecord,
+  EnrichedWalletProfile,
+  LeaderboardEntry,
 } from "../types.js";
 
 export type DatabaseType = "mongodb";
 
 export type EnrichedMilestone = MilestoneRecord & {
   events: (MilestoneEventRecord & { payload: any })[];
+  messages: MilestoneMessageRecord[];
 };
 
 export interface DatabaseAdapter {
@@ -99,4 +106,21 @@ export interface DatabaseAdapter {
     audit: MilestoneAiAuditSummary
   ): Promise<void>;
   getPlatformAnalytics(): Promise<PlatformAnalytics>;
+
+  // Counterparty discussion & revision thread
+  addMilestoneMessage(input: {
+    milestone_id: number;
+    sender: string;
+    sender_role: "client" | "freelancer";
+    kind: MilestoneMessageKind;
+    body: string;
+  }): Promise<MilestoneMessageRecord>;
+
+  // Dojo warrior profiles, reputation & leaderboard
+  upsertWalletProfile(
+    address: string,
+    input: DojoProfileInput
+  ): Promise<DojoProfileRecord>;
+  getWalletProfile(address: string): Promise<EnrichedWalletProfile>;
+  getLeaderboard(limit?: number): Promise<LeaderboardEntry[]>;
 }

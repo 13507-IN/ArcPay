@@ -5,11 +5,16 @@ import {
   updateMetadata,
   calculateStats,
   saveMilestoneAudit,
+  addMilestoneMessage,
 } from "../db.js";
 import { recoverMetadataSigner } from "../metadataAuth.js";
+import { recoverMilestoneMessageSigner } from "../milestoneMessageAuth.js";
 import { isAddress } from "viem";
 import { inspectDeliverable } from "../services/aiVerifier.js";
+import { assertSafePublicUrl } from "../utils/urlGuard.js";
+import { dispatchMilestoneWebhook } from "../services/webhookNotifier.js";
 import { createRateLimiter } from "../middleware/security.js";
+import { MilestoneMessageKind } from "../types.js";
 
 const router = Router();
 
@@ -158,6 +163,19 @@ router.post("/:id/metadata", metadataLimiter, async (req: Request, res: Response
       }
     }
 
+    if (typeof freelancerWebhook === "string" && freelancerWebhook.trim()) {
+      try {
+        const parsedWebhook = new URL(freelancerWebhook.trim());
+        await assertSafePublicUrl(parsedWebhook);
+      } catch (webhookErr: any) {
+        res.status(400).json({
+          success: false,
+          error: webhookErr?.message || "Invalid or unsafe webhook URL",
+        });
+        return;
+      }
+    }
+
     const milestone = await getMilestoneById(id);
     if (!milestone) {
       res.status(404).json({
@@ -292,6 +310,18 @@ router.post("/:id/verify", verifyLimiter, async (req: Request, res: Response): P
       console.warn(`Unable to persist AI audit summary for milestone #${id}:`, saveErr);
     }
 
+    if (milestone.freelancer_webhook) {
+      void dispatchMilestoneWebhook(milestone.freelancer_webhook, {
+        event: "AiAuditCompleted",
+        milestoneId: id,
+        title: milestone.title,
+        status: milestone.status,
+        amount: milestone.amount,
+        deliverableUrl: report.deliverableUrl,
+        summary: `${report.status} (${report.overallScore}/100, Grade ${report.grade}) — ${report.summary}`.slice(0, 280),
+      });
+    }
+
     res.json({
       success: true,
       data: report,
@@ -301,6 +331,127 @@ router.post("/:id/verify", verifyLimiter, async (req: Request, res: Response): P
     res.status(500).json({
       success: false,
       error: err?.message || "Milestone verification audit failed",
+    });
+  }
+});
+
+/**
+ * POST /api/milestones/:id/messages
+ * Appends a wallet-signed counterparty message or revision request to a milestone scroll.
+ */
+router.post("/:id/messages", metadataLimiter, async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+      res.status(400).json({ success: false, error: "A JSON object is required" });
+      return;
+    }
+
+    const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+    const id = parseInt(rawId, 10);
+    if (isNaN(id) || id <= 0) {
+      res.status(400).json({ success: false, error: "Invalid milestone ID" });
+      return;
+    }
+
+    const { kind, body, address, signature, issuedAt } = req.body;
+    const validKinds: MilestoneMessageKind[] = ["comment", "revision_request"];
+    if (!validKinds.includes(kind)) {
+      res.status(400).json({
+        success: false,
+        error: "Message kind must be 'comment' or 'revision_request'",
+      });
+      return;
+    }
+
+    if (typeof body !== "string" || body.trim().length < 2 || body.trim().length > 2000) {
+      res.status(400).json({
+        success: false,
+        error: "Message must be 2–2000 characters",
+      });
+      return;
+    }
+
+    if (typeof address !== "string" || !isAddress(address)) {
+      res.status(400).json({
+        success: false,
+        error: "A valid signing wallet address is required",
+      });
+      return;
+    }
+
+    const milestone = await getMilestoneById(id);
+    if (!milestone) {
+      res.status(404).json({ success: false, error: "Milestone not found" });
+      return;
+    }
+
+    const normalizedAddress = address.toLowerCase();
+    const isClient = milestone.client.toLowerCase() === normalizedAddress;
+    const isFreelancer = milestone.freelancer.toLowerCase() === normalizedAddress;
+
+    if (!isClient && !isFreelancer) {
+      res.status(403).json({
+        success: false,
+        error: "Only the milestone Patron or Ronin can post scroll messages",
+      });
+      return;
+    }
+
+    if (kind === "revision_request" && !isClient) {
+      res.status(403).json({
+        success: false,
+        error: "Only the milestone Patron can issue a formal revision request",
+      });
+      return;
+    }
+
+    const trimmedBody = body.trim();
+    const signer = await recoverMilestoneMessageSigner({
+      address,
+      signature,
+      issuedAt,
+      milestoneId: id,
+      kind,
+      body: trimmedBody,
+    });
+
+    if (!signer || signer.toLowerCase() !== normalizedAddress) {
+      res.status(401).json({
+        success: false,
+        error: "A recent wallet signature from the sender is required",
+      });
+      return;
+    }
+
+    const message = await addMilestoneMessage({
+      milestone_id: id,
+      sender: normalizedAddress,
+      sender_role: isClient ? "client" : "freelancer",
+      kind,
+      body: trimmedBody,
+    });
+
+    if (milestone.freelancer_webhook) {
+      void dispatchMilestoneWebhook(milestone.freelancer_webhook, {
+        event: kind === "revision_request" ? "RevisionRequested" : "MessagePosted",
+        milestoneId: id,
+        title: milestone.title,
+        status: milestone.status,
+        amount: milestone.amount,
+        sender: normalizedAddress,
+        summary: trimmedBody.slice(0, 240),
+      });
+    }
+
+    res.status(201).json({
+      success: true,
+      data: message,
+    });
+  } catch (err: any) {
+    console.error("Error in POST /api/milestones/:id/messages:", err);
+    res.status(500).json({
+      success: false,
+      error: err?.message || "Failed to save milestone message",
     });
   }
 });

@@ -1,6 +1,8 @@
 import {
   MilestoneRecord,
   MilestoneEventRecord,
+  MilestoneMessageKind,
+  MilestoneMessageRecord,
   MilestoneMetadataInput,
   MilestoneStats,
   MilestoneStatus,
@@ -9,6 +11,10 @@ import {
   GigCategory,
   GigApplicationRecord,
   EnrichedGig,
+  DojoProfileInput,
+  DojoProfileRecord,
+  EnrichedWalletProfile,
+  LeaderboardEntry,
 } from "./types.js";
 import { DatabaseAdapter, DatabaseType, EnrichedMilestone } from "./db/types.js";
 import { MongoAdapter } from "./db/mongoAdapter.js";
@@ -192,4 +198,33 @@ export async function saveMilestoneAudit(
 
 export async function getPlatformAnalytics(): Promise<PlatformAnalytics> {
   return getAdapter().getPlatformAnalytics();
+}
+
+export async function addMilestoneMessage(input: {
+  milestone_id: number;
+  sender: string;
+  sender_role: "client" | "freelancer";
+  kind: MilestoneMessageKind;
+  body: string;
+}): Promise<MilestoneMessageRecord> {
+  return getAdapter().addMilestoneMessage(input);
+}
+
+export async function upsertWalletProfile(
+  address: string,
+  input: DojoProfileInput
+): Promise<DojoProfileRecord> {
+  return getAdapter().upsertWalletProfile(address, input);
+}
+
+export async function getWalletProfile(
+  address: string
+): Promise<EnrichedWalletProfile> {
+  return getAdapter().getWalletProfile(address);
+}
+
+export async function getLeaderboard(
+  limit?: number
+): Promise<LeaderboardEntry[]> {
+  return getAdapter().getLeaderboard(limit);
 }

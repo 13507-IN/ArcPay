@@ -125,3 +125,84 @@ export interface EnrichedGig extends GigRecord {
   applications_count: number;
   applications: GigApplicationRecord[];
 }
+
+export type MilestoneMessageKind = "comment" | "revision_request";
+
+export interface MilestoneMessageRecord {
+  id: number;
+  milestone_id: number;
+  sender: string;
+  sender_role: "client" | "freelancer";
+  kind: MilestoneMessageKind;
+  body: string;
+  created_at: number;
+}
+
+export type DojoPreferredRole = "patron" | "ronin" | "both";
+export type DojoHonorTier =
+  | "Initiate"
+  | "Apprentice"
+  | "Blademaster"
+  | "Shadow Master"
+  | "Shogun";
+
+export interface DojoProfileInput {
+  displayName?: string;
+  bio?: string;
+  githubHandle?: string;
+  websiteUrl?: string;
+  skills?: string[];
+  preferredRole?: DojoPreferredRole;
+}
+
+export interface DojoProfileRecord {
+  address: string;
+  display_name: string | null;
+  bio: string | null;
+  github_handle: string | null;
+  website_url: string | null;
+  skills: string[];
+  preferred_role: DojoPreferredRole;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface WalletReputationStats {
+  patronMilestones: number;
+  patronCompleted: number;
+  patronLockedUSDC: string;
+  patronPaidOutUSDC: string;
+  patronGigsPosted: number;
+  roninMilestones: number;
+  roninCompleted: number;
+  roninRefunded: number;
+  roninActiveUSDC: string;
+  roninEarnedUSDC: string;
+  roninApplications: number;
+  roninAcceptedApplications: number;
+  averageAiScore: number | null;
+  auditedDeliveries: number;
+  completionRatePct: number;
+  honorScore: number;
+  honorTier: DojoHonorTier;
+}
+
+export interface EnrichedWalletProfile {
+  address: string;
+  profile: DojoProfileRecord | null;
+  reputation: WalletReputationStats;
+  recentMilestones: MilestoneRecord[];
+}
+
+export interface LeaderboardEntry {
+  address: string;
+  display_name: string | null;
+  github_handle: string | null;
+  preferred_role: DojoPreferredRole;
+  skills: string[];
+  honorTier: DojoHonorTier;
+  honorScore: number;
+  completedMilestones: number;
+  totalVolumeUSDC: string;
+  averageAiScore: number | null;
+}

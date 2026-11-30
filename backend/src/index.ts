@@ -12,6 +12,7 @@ import {
 import milestonesRouter from "./routes/milestones.js";
 import gigsRouter from "./routes/gigs.js";
 import analyticsRouter from "./routes/analytics.js";
+import profilesRouter from "./routes/profiles.js";
 import {
   securityHeaders,
   isAllowedCorsOrigin,
@@ -55,6 +56,7 @@ app.use("/api", apiRateLimiter);
 app.use("/api/milestones", milestonesRouter);
 app.use("/api/gigs", gigsRouter);
 app.use("/api/analytics", analyticsRouter);
+app.use("/api/profiles", profilesRouter);
 
 /**
  * GET /api/health

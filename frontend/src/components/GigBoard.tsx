@@ -26,6 +26,7 @@ interface GigBoardProps {
   onRefresh: () => void;
   onGigsChanged: (updater: (prev: Gig[]) => Gig[]) => void;
   onFundEscrow: (prefill: EscrowPrefill) => void;
+  onInspectProfile?: (address: string) => void;
 }
 
 const CATEGORIES: Array<"all" | GigCategory> = [
@@ -45,6 +46,7 @@ export function GigBoard({
   onRefresh,
   onGigsChanged,
   onFundEscrow,
+  onInspectProfile,
 }: GigBoardProps) {
   const { address } = useAccount();
   const userAddr = address?.toLowerCase();
@@ -283,14 +285,34 @@ export function GigBoard({
                   </div>
 
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-mono text-[#8F8E94]">
-                      {shortenAddress(gig.client, 4)}
-                      {isOwner && (
-                        <span className="ml-1.5 rounded-full bg-[#C8925A]/15 border border-[#C8925A]/40 px-2 py-0.5 font-sans text-[10px] font-bold text-[#C8925A] uppercase">
-                          You
-                        </span>
-                      )}
-                    </span>
+                    {onInspectProfile ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          dojoSfx.playSlash();
+                          onInspectProfile(gig.client);
+                        }}
+                        title="Inspect Patron Dojo Reputation"
+                        className="font-mono text-[#8F8E94] hover:text-[#C8925A] transition-colors"
+                      >
+                        {shortenAddress(gig.client, 4)}
+                        {isOwner && (
+                          <span className="ml-1.5 rounded-full bg-[#C8925A]/15 border border-[#C8925A]/40 px-2 py-0.5 font-sans text-[10px] font-bold text-[#C8925A] uppercase">
+                            You
+                          </span>
+                        )}
+                      </button>
+                    ) : (
+                      <span className="font-mono text-[#8F8E94]">
+                        {shortenAddress(gig.client, 4)}
+                        {isOwner && (
+                          <span className="ml-1.5 rounded-full bg-[#C8925A]/15 border border-[#C8925A]/40 px-2 py-0.5 font-sans text-[10px] font-bold text-[#C8925A] uppercase">
+                            You
+                          </span>
+                        )}
+                      </span>
+                    )}
 
                     <span className="inline-flex items-center gap-1 font-bold uppercase tracking-wider text-[#C8925A] group-hover:translate-x-0.5 transition-transform">
                       {isOwner ? (
@@ -325,6 +347,7 @@ export function GigBoard({
         onClose={() => setSelectedGig(null)}
         onUpdated={handleGigUpdated}
         onFundEscrow={onFundEscrow}
+        onInspectProfile={onInspectProfile}
       />
     </div>
   );

@@ -87,6 +87,12 @@ export default function LandingPage() {
               <Briefcase className="h-3.5 w-3.5" />
               <span>Bounty Board</span>
             </Link>
+            <Link
+              href="/dashboard?tab=ranks"
+              className="inline-flex items-center gap-1.5 hover:text-[#C8925A] transition-colors"
+            >
+              <span>Ranks &amp; Stats</span>
+            </Link>
           </nav>
 
           <div className="flex items-center gap-2.5">

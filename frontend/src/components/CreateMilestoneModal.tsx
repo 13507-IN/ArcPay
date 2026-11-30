@@ -65,6 +65,8 @@ export function CreateMilestoneModal({
   const [title, setTitle] = useState("");
   const [brief, setBrief] = useState("");
   const [invoiceNotes, setInvoiceNotes] = useState("");
+  const [freelancerWebhook, setFreelancerWebhook] = useState("");
+  const [showAdvancedNotes, setShowAdvancedNotes] = useState(false);
   const [deadlineDate, setDeadlineDate] = useState(() =>
     toLocalDateTimeInput(new Date(Date.now() + 7 * 86_400_000))
   );
@@ -185,7 +187,7 @@ export function CreateMilestoneModal({
   if (!isOpen) return null;
 
   const saveOffchainMetadata = async (milestoneId: number) => {
-    if (!brief.trim() && !invoiceNotes.trim()) {
+    if (!brief.trim() && !invoiceNotes.trim() && !freelancerWebhook.trim()) {
       return;
     }
     if (!address) {
@@ -200,6 +202,7 @@ export function CreateMilestoneModal({
       const metadata = {
         brief: brief.trim() || undefined,
         invoiceNotes: invoiceNotes.trim() || undefined,
+        freelancerWebhook: freelancerWebhook.trim() || undefined,
       };
       const issuedAt = Date.now();
       const message = buildMetadataAuthorizationMessage(
@@ -374,6 +377,8 @@ export function CreateMilestoneModal({
     setTitle("");
     setBrief("");
     setInvoiceNotes("");
+    setFreelancerWebhook("");
+    setShowAdvancedNotes(false);
     setAmountUSDC("100");
     setDeadlineDate(
       toLocalDateTimeInput(new Date(Date.now() + 7 * 86_400_000))
@@ -592,6 +597,46 @@ export function CreateMilestoneModal({
 
               {speechError && (
                 <p className="mt-1 text-[11px] text-red-400 font-medium">{speechError}</p>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-[#27272F] bg-[#09090B] p-3.5 space-y-3">
+              <button
+                type="button"
+                onClick={() => setShowAdvancedNotes((prev) => !prev)}
+                className="flex w-full items-center justify-between text-xs font-bold uppercase tracking-wider text-[#8F8E94] hover:text-[#C8925A] transition-colors"
+              >
+                <span>Optional Invoice Notes &amp; Webhook Alerts</span>
+                <span className="text-[#C8925A]">{showAdvancedNotes ? "Hide" : "Configure"}</span>
+              </button>
+
+              {showAdvancedNotes && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-[#8F8E94] uppercase tracking-wider">
+                      Invoice / Receipt Notes
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. PO-2026-04 · Design & Contract Milestone"
+                      value={invoiceNotes}
+                      onChange={(e) => setInvoiceNotes(e.target.value)}
+                      className="w-full rounded-xl border border-[#27272F] bg-[#141418] px-3.5 py-2 text-xs text-[#F4F1EA] placeholder:text-[#68676E] focus:border-[#C8925A] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-[#8F8E94] uppercase tracking-wider">
+                      Webhook URL (HTTPS Alert)
+                    </label>
+                    <input
+                      type="url"
+                      placeholder="https://discord.com/api/webhooks/..."
+                      value={freelancerWebhook}
+                      onChange={(e) => setFreelancerWebhook(e.target.value)}
+                      className="w-full rounded-xl border border-[#27272F] bg-[#141418] px-3.5 py-2 text-xs font-mono text-[#F4F1EA] placeholder:text-[#68676E] focus:border-[#C8925A] focus:outline-none"
+                    />
+                  </div>
+                </div>
               )}
             </div>
 

@@ -35,6 +35,7 @@ interface GigDetailModalProps {
   onClose: () => void;
   onUpdated: (updated: Gig) => void;
   onFundEscrow: (prefill: EscrowPrefill) => void;
+  onInspectProfile?: (address: string) => void;
 }
 
 export function GigDetailModal({
@@ -43,6 +44,7 @@ export function GigDetailModal({
   onClose,
   onUpdated,
   onFundEscrow,
+  onInspectProfile,
 }: GigDetailModalProps) {
   const { address, isConnected } = useAccount();
   const { signMessageAsync } = useSignMessage();
@@ -266,20 +268,39 @@ export function GigDetailModal({
             <span className="text-[11px] font-bold text-[#8F8E94] uppercase tracking-wider block">
               Patron
             </span>
-            <a
-              href={getExplorerAddressUrl(gig.client)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-1 inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#C8925A] hover:underline"
-            >
-              <span>{shortenAddress(gig.client, 6)}</span>
+            <div className="mt-1 flex items-center gap-2">
+              {onInspectProfile ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    dojoSfx.playSlash();
+                    onInspectProfile(gig.client);
+                  }}
+                  title="Inspect Patron Dojo Reputation"
+                  className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#C8925A] hover:underline"
+                >
+                  <span>{shortenAddress(gig.client, 6)}</span>
+                </button>
+              ) : (
+                <span className="font-mono text-xs font-semibold text-[#C8925A]">
+                  {shortenAddress(gig.client, 6)}
+                </span>
+              )}
               {isOwner && (
                 <span className="rounded-full bg-[#C8925A]/15 border border-[#C8925A]/40 px-2 py-0.5 text-[10px] font-sans font-bold text-[#C8925A]">
                   You
                 </span>
               )}
-              <ExternalLink className="h-3 w-3 opacity-60" />
-            </a>
+              <a
+                href={getExplorerAddressUrl(gig.client)}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="View on Arc Explorer"
+                className="text-[#8F8E94] hover:text-[#C8925A]"
+              >
+                <ExternalLink className="h-3 w-3 opacity-60" />
+              </a>
+            </div>
           </div>
         </div>
 
@@ -377,9 +398,23 @@ export function GigDetailModal({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-bold text-[#F4F1EA]">
-                        {shortenAddress(app.freelancer, 6)}
-                      </span>
+                      {onInspectProfile ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            dojoSfx.playSlash();
+                            onInspectProfile(app.freelancer);
+                          }}
+                          title="Inspect Ronin Reputation & AI Track Record"
+                          className="font-mono text-xs font-bold text-[#F4F1EA] hover:text-[#C8925A] underline decoration-[#C8925A]/40 underline-offset-4 transition-colors"
+                        >
+                          {shortenAddress(app.freelancer, 6)}
+                        </button>
+                      ) : (
+                        <span className="font-mono text-xs font-bold text-[#F4F1EA]">
+                          {shortenAddress(app.freelancer, 6)}
+                        </span>
+                      )}
                       {userAddr && app.freelancer.toLowerCase() === userAddr && (
                         <span className="rounded-full bg-[#C8925A]/15 border border-[#C8925A]/40 px-2 py-0.5 text-[10px] font-bold text-[#C8925A]">
                           You

@@ -1,4 +1,17 @@
-import { Milestone, MilestoneStats, MilestoneEvent, Gig, GigCategory, GigApplication } from "../types";
+import {
+  Milestone,
+  MilestoneStats,
+  MilestoneEvent,
+  MilestoneMessage,
+  MilestoneMessageKind,
+  Gig,
+  GigCategory,
+  GigApplication,
+  DojoProfileInput,
+  EnrichedWalletProfile,
+  LeaderboardEntry,
+  PlatformAnalytics,
+} from "../types";
 import { Address, Hex, keccak256, toHex } from "viem";
 import { ESCROW_CONTRACT_ADDRESS } from "../config/contracts";
 
@@ -26,6 +39,7 @@ export async function fetchMilestones(address?: string): Promise<{
 export async function fetchMilestoneDetails(id: number): Promise<
   Milestone & {
     events: MilestoneEvent[];
+    messages: MilestoneMessage[];
     explorerLinks: {
       createdTx: string | null;
       submittedTx: string | null;
@@ -67,11 +81,11 @@ export async function saveMilestoneMetadata(
     body: JSON.stringify({ ...data, ...authorization }),
   });
 
-  if (!res.ok) {
-    throw new Error(`Failed to save metadata: ${res.statusText}`);
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.success) {
+    throw new Error(json?.error || `Failed to save metadata: ${res.statusText}`);
   }
 
-  const json = await res.json();
   return json.data;
 }
 
@@ -256,4 +270,97 @@ export async function linkGigToMilestone(
     body: JSON.stringify({ milestoneId, ...auth }),
   });
   return parseApiResponse<Gig>(res, "Failed to link milestone to gig");
+}
+
+export function buildMilestoneMessageAuthorization(input: {
+  address: Address;
+  milestoneId: number;
+  issuedAt: number;
+  kind: MilestoneMessageKind;
+  body: string;
+}): string {
+  return JSON.stringify({
+    app: "ArcPay",
+    action: "post-milestone-message",
+    chainId: 5042002,
+    contractAddress: ESCROW_CONTRACT_ADDRESS.toLowerCase(),
+    milestoneId: input.milestoneId,
+    payloadHash: hashGigPayload({
+      kind: input.kind,
+      body: input.body,
+    }),
+    wallet: input.address.toLowerCase(),
+    issuedAt: input.issuedAt,
+  });
+}
+
+export async function postMilestoneMessage(
+  milestoneId: number,
+  input: { kind: MilestoneMessageKind; body: string },
+  auth: { address: Address; issuedAt: number; signature: Hex }
+): Promise<MilestoneMessage> {
+  const res = await fetch(`${API_BASE}/api/milestones/${milestoneId}/messages`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...input, ...auth }),
+  });
+  return parseApiResponse<MilestoneMessage>(res, "Failed to post scroll message");
+}
+
+export async function fetchPlatformAnalytics(): Promise<PlatformAnalytics> {
+  const res = await fetch(`${API_BASE}/api/analytics`, { cache: "no-store" });
+  return parseApiResponse<PlatformAnalytics>(res, "Failed to load Dojo analytics");
+}
+
+export async function fetchLeaderboard(limit = 20): Promise<LeaderboardEntry[]> {
+  const url = new URL(`${API_BASE}/api/profiles/leaderboard`);
+  url.searchParams.set("limit", String(limit));
+  const res = await fetch(url.toString(), { cache: "no-store" });
+  const data = await parseApiResponse<{ leaderboard: LeaderboardEntry[] }>(
+    res,
+    "Failed to fetch Dojo leaderboard"
+  );
+  return data.leaderboard || [];
+}
+
+export async function fetchWalletProfile(address: string): Promise<EnrichedWalletProfile> {
+  const res = await fetch(`${API_BASE}/api/profiles/${encodeURIComponent(address)}`, {
+    cache: "no-store",
+  });
+  return parseApiResponse<EnrichedWalletProfile>(res, "Failed to load Dojo profile");
+}
+
+export function buildProfileAuthorizationMessage(input: {
+  address: Address;
+  issuedAt: number;
+  profile: DojoProfileInput;
+}): string {
+  return JSON.stringify({
+    app: "ArcPay",
+    action: "upsert-dojo-profile",
+    chainId: 5042002,
+    contractAddress: ESCROW_CONTRACT_ADDRESS.toLowerCase(),
+    payloadHash: hashGigPayload({
+      displayName: input.profile.displayName ?? null,
+      bio: input.profile.bio ?? null,
+      githubHandle: input.profile.githubHandle ?? null,
+      websiteUrl: input.profile.websiteUrl ?? null,
+      skills: input.profile.skills ?? [],
+      preferredRole: input.profile.preferredRole ?? "both",
+    }),
+    wallet: input.address.toLowerCase(),
+    issuedAt: input.issuedAt,
+  });
+}
+
+export async function saveWalletProfile(
+  profile: DojoProfileInput,
+  auth: { address: Address; issuedAt: number; signature: Hex }
+): Promise<EnrichedWalletProfile> {
+  const res = await fetch(`${API_BASE}/api/profiles`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...profile, ...auth }),
+  });
+  return parseApiResponse<EnrichedWalletProfile>(res, "Failed to save Dojo profile");
 }
