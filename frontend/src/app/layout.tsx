@@ -25,9 +25,9 @@ const monoFont = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ArcPay — Shadow Dojo Milestone Escrow & Instant USDC Settlement",
+  title: "ArcPay — USDC milestone escrow for freelance work",
   description:
-    "Disciplined milestone escrow, AI Deliverable Oracle, and Open Bounty Board built natively on Circle Arc Layer-1 Testnet.",
+    "Fund freelance milestones in USDC, review submitted work, and release payment from escrow on Arc Testnet.",
   icons: {
     icon: "/logo.png",
     apple: "/logo.png",
