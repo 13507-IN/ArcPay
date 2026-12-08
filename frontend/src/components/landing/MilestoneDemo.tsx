@@ -79,16 +79,16 @@ export function MilestoneDemo() {
           disabled={stage === "Released"}
           className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-md bg-[#C8925A] px-4 text-sm font-semibold text-[#09090B] transition hover:bg-[#D9A46D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C8925A] disabled:cursor-default disabled:bg-[#343238] disabled:text-[#B8B6B1]"
         >
-          {stage === "Released" ? <Check className="h-4 w-4" /> : null}
+          {stage === "Released" ? <Check aria-hidden="true" className="h-4 w-4" /> : null}
           {stageCopy[stage].action}
-          {stage !== "Released" ? <ArrowRight className="h-4 w-4" /> : null}
+          {stage !== "Released" ? <ArrowRight aria-hidden="true" className="h-4 w-4" /> : null}
         </button>
         <button
           type="button"
           onClick={() => setStage("Funded")}
           className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-3 text-sm font-medium text-[#C8C4BC] transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C8925A]"
         >
-          <RotateCcw className="h-4 w-4" /> Restart
+          <RotateCcw aria-hidden="true" className="h-4 w-4" /> Restart
         </button>
       </div>
       <p className="mt-4 text-[13px] leading-5 text-[#A7A39C]">

@@ -40,7 +40,7 @@ export default function LandingPage() {
               rel="noreferrer"
               className="inline-flex items-center gap-1.5 transition hover:text-white"
             >
-              Arc Testnet <ExternalLink className="h-3.5 w-3.5" />
+              Arc Testnet <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
             </a>
           </nav>
 
@@ -48,7 +48,7 @@ export default function LandingPage() {
             href="/dashboard"
             className="inline-flex min-h-11 items-center gap-2 rounded-md bg-[#C8925A] px-4 text-sm font-semibold text-[#09090B] transition hover:bg-[#D9A46D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C8925A]"
           >
-            Open dashboard <ArrowUpRight className="h-4 w-4" />
+            Open dashboard <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
           </Link>
         </div>
       </header>
@@ -70,7 +70,7 @@ export default function LandingPage() {
                 href="/dashboard"
                 className="inline-flex min-h-12 items-center gap-2 rounded-md bg-[#C8925A] px-5 text-sm font-semibold text-[#09090B] transition hover:bg-[#D9A46D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C8925A]"
               >
-                Open dashboard <ArrowUpRight className="h-4 w-4" />
+                Open dashboard <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
               </Link>
               <Link
                 href="/dashboard?tab=gigs"
@@ -124,7 +124,7 @@ export default function LandingPage() {
               href="/dashboard"
               className="reveal mt-5 inline-flex min-h-11 items-center text-sm font-semibold text-[#D9A46D] underline underline-offset-4 hover:text-[#F1F4F3]"
             >
-              Create a milestone <ArrowUpRight className="ml-2 h-4 w-4" />
+              Create a milestone <ArrowUpRight aria-hidden="true" className="ml-2 h-4 w-4" />
             </Link>
             <div data-ui className="reveal mt-7 rounded-lg bg-[#111114] p-5">
               <p className="text-[13px] text-[#B8B6B1]">Sample milestone draft</p>
@@ -146,7 +146,7 @@ export default function LandingPage() {
               href="/dashboard?tab=gigs"
               className="reveal mt-5 inline-flex min-h-11 items-center text-sm font-semibold text-[#D9A46D] underline underline-offset-4 hover:text-[#F1F4F3]"
             >
-              Browse open work <ArrowUpRight className="ml-2 h-4 w-4" />
+              Browse open work <ArrowUpRight aria-hidden="true" className="ml-2 h-4 w-4" />
             </Link>
             <div data-ui className="reveal mt-7 rounded-lg bg-[#111114] p-5">
               <p className="text-[13px] text-[#B8B6B1]">Sample work status</p>
@@ -216,7 +216,7 @@ export default function LandingPage() {
               rel="noreferrer"
               className="reveal inline-flex min-h-11 items-center justify-center gap-2 justify-self-start rounded-md border border-[#55514B] px-4 text-sm font-semibold transition hover:border-[#C8925A] hover:text-white md:justify-self-end"
             >
-              Get test USDC <ExternalLink className="h-4 w-4" />
+              Get test USDC <ExternalLink aria-hidden="true" className="h-4 w-4" />
             </a>
           </div>
         </section>
